@@ -1,6 +1,6 @@
+import { validateDatabaseAccess as validateAllowedDatabase } from "../config/databaseScope";
 import DatabaseConnection from "../db/connection";
 import { SecurityLayer } from "../security/securityLayer";
-import { dbConfig } from "../config/config";
 
 export class FulltextSearchTools {
   private db: DatabaseConnection;
@@ -16,36 +16,9 @@ export class FulltextSearchTools {
     database: string;
     error?: string;
   } {
-    const connectedDatabase = dbConfig.database;
 
-    if (!connectedDatabase) {
-      return {
-        valid: false,
-        database: "",
-        error:
-          "No database specified in connection string. Cannot access any database.",
-      };
-    }
+    return validateAllowedDatabase(requestedDatabase);
 
-    if (!requestedDatabase) {
-      return {
-        valid: true,
-        database: connectedDatabase,
-      };
-    }
-
-    if (requestedDatabase !== connectedDatabase) {
-      return {
-        valid: false,
-        database: "",
-        error: `Access denied. You can only access the connected database '${connectedDatabase}'. Requested database '${requestedDatabase}' is not allowed.`,
-      };
-    }
-
-    return {
-      valid: true,
-      database: connectedDatabase,
-    };
   }
 
   async createFulltextIndex(params: {

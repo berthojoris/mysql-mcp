@@ -1,7 +1,7 @@
+import { quoteDatabaseIdentifier, validateDatabaseAccess as validateAllowedDatabase } from "../config/databaseScope";
 import DatabaseConnection from "../db/connection";
 import { validateReadRecords, FilterCondition, Pagination, Sorting } from "../validation/schemas";
 import SecurityLayer from "../security/securityLayer";
-import { dbConfig } from "../config/config";
 
 export class DataExportTools {
   private db: DatabaseConnection;
@@ -20,29 +20,7 @@ export class DataExportTools {
     database: string;
     error?: string;
   } {
-    const connectedDatabase = dbConfig.database;
-
-    if (!connectedDatabase) {
-      return {
-        valid: false,
-        database: "",
-        error:
-          "No database configured. Please specify a database in your connection settings.",
-      };
-    }
-
-    if (requestedDatabase && requestedDatabase !== connectedDatabase) {
-      return {
-        valid: false,
-        database: "",
-        error: `Access denied: You are connected to '${connectedDatabase}' but requested '${requestedDatabase}'. Cross-database access is not permitted.`,
-      };
-    }
-
-    return {
-      valid: true,
-      database: connectedDatabase,
-    };
+    return validateAllowedDatabase(requestedDatabase);
   }
 
   /**
@@ -110,6 +88,7 @@ export class DataExportTools {
    */
   async exportTableToCSV(params: {
     table_name: string;
+    database?: string;
     filters?: FilterCondition[];
     pagination?: Pagination;
     sorting?: Sorting;
@@ -132,6 +111,10 @@ export class DataExportTools {
         sorting,
         include_headers = true,
       } = params;
+      const databaseAccess = this.validateDatabaseAccess(params.database);
+      if (!databaseAccess.valid) {
+        return { status: "error", error: databaseAccess.error };
+      }
 
       // Validate table name
       const tableValidation = this.security.validateIdentifier(table_name);
@@ -243,7 +226,7 @@ export class DataExportTools {
 
       // Construct the query
       const escapedTableName = this.security.escapeIdentifier(table_name);
-      const query = `SELECT * FROM ${escapedTableName} ${whereClause} ${orderByClause} ${limitClause}`;
+      const query = `SELECT * FROM ${quoteDatabaseIdentifier(databaseAccess.database)}.${escapedTableName} ${whereClause} ${orderByClause} ${limitClause}`;
 
       // Execute query
       const results: any[] = await this.db.query(query, whereParams);

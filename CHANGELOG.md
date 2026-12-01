@@ -5,6 +5,12 @@ All notable changes to the MySQL MCP Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.47.0] - 2026-12-01
+
+### Added
+- `--databases=<name,...>` and `MCP_ALLOWED_DATABASES` add database names to the schema in the MySQL URL, preserving the same tool permissions across the allowlist.
+- Database-aware tools and qualified SQL now enforce the configured database allowlist; `list_databases` returns only configured databases.
+
 ## [1.46.0] - 2026-10-26
 
 ### Security

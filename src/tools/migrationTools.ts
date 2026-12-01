@@ -1,6 +1,6 @@
+import { validateDatabaseAccess as validateAllowedDatabase } from "../config/databaseScope";
 import DatabaseConnection from "../db/connection";
 import SecurityLayer from "../security/securityLayer";
-import { dbConfig } from "../config/config";
 
 /**
  * Data Migration Tools for MySQL MCP Server
@@ -23,29 +23,7 @@ export class MigrationTools {
     database: string;
     error?: string;
   } {
-    const connectedDatabase = dbConfig.database;
-
-    if (!connectedDatabase) {
-      return {
-        valid: false,
-        database: "",
-        error:
-          "No database configured. Please specify a database in your connection settings.",
-      };
-    }
-
-    if (requestedDatabase && requestedDatabase !== connectedDatabase) {
-      return {
-        valid: false,
-        database: "",
-        error: `Access denied: You are connected to '${connectedDatabase}' but requested '${requestedDatabase}'. Cross-database access is not permitted.`,
-      };
-    }
-
-    return {
-      valid: true,
-      database: connectedDatabase,
-    };
+    return validateAllowedDatabase(requestedDatabase);
   }
 
   /**

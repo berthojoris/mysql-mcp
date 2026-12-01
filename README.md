@@ -4,7 +4,7 @@
 
 **A production-ready Model Context Protocol (MCP) server for MySQL database integration with AI agents**
 
-**Last Updated:** 2026-10-26 16:39:47
+**Last Updated:** 2026-12-01 14:33:14
 
 [![npm version](https://img.shields.io/npm/v/@berthojoris/mcp-mysql-server)](https://www.npmjs.com/package/@berthojoris/mcp-mysql-server)
 [![npm downloads](https://img.shields.io/npm/dm/@berthojoris/mcp-mysql-server)](https://www.npmjs.com/package/@berthojoris/mcp-mysql-server)
@@ -46,6 +46,18 @@ Add to your AI agent config (`.mcp.json`, `.cursor/mcp.json`, etc.):
 ```
 
 For dual-layer and environment-variable configuration, see **[DOCUMENTATIONS.md → Configuration](DOCUMENTATIONS.md#configuration)**. To connect remote clients such as ChatGPT over HTTP, see [Remote Access](#remote-access-chatgpt--other-remote-mcp-clients).
+
+To allow additional databases while keeping the same permissions, add `--databases` after the permissions argument. The database in the URL stays the default:
+
+```json
+"args": [
+  "-y",
+  "@berthojoris/mcp-mysql-server",
+  "mysql://user:pass@localhost:3306/mydb",
+  "list,read,utility",
+  "--databases=database_a,database_b"
+]
+```
 
 ---
 

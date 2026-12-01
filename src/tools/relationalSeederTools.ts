@@ -1,5 +1,5 @@
 import DatabaseConnection from "../db/connection";
-import { dbConfig } from "../config/config";
+import { requireAllowedDatabase } from "../config/databaseScope";
 import SecurityLayer from "../security/securityLayer";
 
 type RowsPerTable = number | Record<string, number>;
@@ -701,16 +701,7 @@ export class RelationalSeederTools {
   }
 
   private resolveDatabase(database?: string): string {
-    const connectedDatabase = dbConfig.database;
-    if (!connectedDatabase) {
-      throw new Error("No database configured. Set DB_NAME or include a database in the MySQL URL.");
-    }
-
-    if (database && database !== connectedDatabase) {
-      throw new Error(`Access denied. You can only access the connected database '${connectedDatabase}'. Requested '${database}'.`);
-    }
-
-    return database || connectedDatabase;
+    return requireAllowedDatabase(database);
   }
 
   private async loadSchema(database: string): Promise<DatabaseSchema> {

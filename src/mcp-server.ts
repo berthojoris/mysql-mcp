@@ -279,6 +279,10 @@ const TOOLS: Tool[] = withToolAnnotations([
           type: "string",
           description: "Name of the table to read schema from",
         },
+        database: {
+          type: "string",
+          description: "Optional: allowed database name (defaults to the database in the connection URL)",
+        },
       },
       required: ["table_name"],
     },
@@ -311,6 +315,10 @@ const TOOLS: Tool[] = withToolAnnotations([
         table_name: {
           type: "string",
           description: "Name of the table to read from",
+        },
+        database: {
+          type: "string",
+          description: "Optional: allowed database name (defaults to the database in the connection URL)",
         },
         filters: {
           type: "array",
@@ -1400,6 +1408,10 @@ const TOOLS: Tool[] = withToolAnnotations([
         table_name: {
           type: "string",
           description: "Name of the table to export",
+        },
+        database: {
+          type: "string",
+          description: "Optional: allowed database name (defaults to the database in the connection URL)",
         },
         filters: {
           type: "array",

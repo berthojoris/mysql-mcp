@@ -1,6 +1,7 @@
 import Ajv from "ajv";
 import { FeatureConfig, ToolCategory } from "../config/featureConfig";
 import { MaskingLayer } from "./maskingLayer";
+import { validateDatabaseQueryScope } from "./databaseQueryScope";
 
 export class SecurityLayer {
   private ajv: InstanceType<typeof Ajv>;
@@ -219,6 +220,11 @@ export class SecurityLayer {
     const dangerousCheck = this.detectDangerousKeywords(cleanQuery, allowAdvancedQueries);
     if (!dangerousCheck.valid) {
       return dangerousCheck;
+    }
+
+    const databaseScopeCheck = validateDatabaseQueryScope(query);
+    if (!databaseScopeCheck.valid) {
+      return databaseScopeCheck;
     }
 
     // MySQL 8.0.18+ actually executes the statement wrapped by EXPLAIN ANALYZE,

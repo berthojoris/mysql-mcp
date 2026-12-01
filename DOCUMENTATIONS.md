@@ -1,7 +1,7 @@
 # MySQL MCP Server - Documentation
 
-**Last Updated:** 2026-10-26 15:57:37
-**Version:** 1.45.2
+**Last Updated:** 2026-12-01 14:33:14
+**Version:** 1.47.0
 **Total Tools:** 88
 
 Comprehensive documentation for the MySQL MCP Server. For quick start, see [README.md](README.md).
@@ -47,6 +47,30 @@ Configure MySQL MCP with two access-control layers:
 
 **Layer 1 (Permissions)**: Broad operation control  
 **Layer 2 (Categories)**: Fine-grained tool filtering  
+
+### Multiple database access
+
+Use `--databases` to add databases to the one in the MySQL URL. The URL database remains the default for unqualified queries. Database-aware tools that accept a `database` argument (including `read_records`, `read_table_schema`, `list_tables`, and schema tools) can target any allowed database. The allowlist also applies to explicitly qualified SQL; cross-database queries are allowed only when every referenced database is in the allowlist. `list_databases` returns only allowed databases.
+
+```json
+{
+  "mcpServers": {
+    "mysql": {
+      "command": "npx",
+      "type": "stdio",
+      "args": [
+        "-y",
+        "@berthojoris/mcp-mysql-server",
+        "mysql://user:pass@localhost:3306/mydb",
+        "list,read,utility",
+        "--databases=database_a,database_b"
+      ]
+    }
+  }
+}
+```
+
+In this example, the server may access `mydb`, `database_a`, and `database_b`, with the same `list,read,utility` permissions. Omit `--databases` to retain single-database access. The option can also be set with `MCP_ALLOWED_DATABASES=database_a,database_b`. The MySQL account must still have grants for each allowed database; MySQL grants remain the database-level security boundary.
 
 > **Credentials with special characters**: if the username or password in the connection string contains URL-reserved characters (`@`, `:`, `/`, `?`, `#`, `%`, `&`, etc.), URL-encode them — e.g. the password `p@ss:w0rd` becomes `p%40ss%3Aw0rd`, giving `mysql://user:p%40ss%3Aw0rd@host:3306/db`. The server passes both the username and password through `decodeURIComponent()` before connecting, including when only one of the two is set.
 

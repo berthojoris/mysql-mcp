@@ -1,5 +1,6 @@
 import DatabaseConnection from "../db/connection";
 import SecurityLayer from "../security/securityLayer";
+import { quoteDatabaseIdentifier, validateDatabaseAccess } from "../config/databaseScope";
 import {
   validateBulkUpdate,
   validateBulkDelete,
@@ -136,6 +137,7 @@ export class CrudTools {
    */
   async readRecords(params: {
     table_name: string;
+    database?: string;
     filters?: FilterCondition[];
     pagination?: Pagination;
     sorting?: Sorting;
@@ -157,6 +159,10 @@ export class CrudTools {
 
     try {
       const { table_name, filters, pagination, sorting } = params;
+      const databaseAccess = validateDatabaseAccess(params.database);
+      if (!databaseAccess.valid) {
+        return { status: "error", error: databaseAccess.error };
+      }
 
       // Enhanced validation using new validation functions
       const tableNameValidation = validateTableName(table_name);
@@ -270,7 +276,7 @@ export class CrudTools {
 
       // Build the LIMIT clause if pagination is provided
       let limitClause = "";
-      const escapedTableName = this.security.escapeIdentifier(sanitizedTableName);
+      const escapedTableName = `${quoteDatabaseIdentifier(databaseAccess.database)}.${this.security.escapeIdentifier(sanitizedTableName)}`;
 
       if (pagination) {
         const offset = (pagination.page - 1) * pagination.limit;

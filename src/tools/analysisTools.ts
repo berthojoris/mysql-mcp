@@ -1,6 +1,6 @@
+import { validateDatabaseAccess as validateAllowedDatabase } from "../config/databaseScope";
 import DatabaseConnection from "../db/connection";
 import { SecurityLayer } from "../security/securityLayer";
-import { dbConfig } from "../config/config";
 
 type SchemaSearchScope = "table_names" | "column_names" | "comments" | "all";
 type SearchSchemaMode = "table_names" | "column_names" | "comments" | "sample_data";
@@ -37,36 +37,7 @@ export class AnalysisTools {
     database: string;
     error?: string;
   } {
-    const connectedDatabase = dbConfig.database;
-
-    if (!connectedDatabase) {
-      return {
-        valid: false,
-        database: "",
-        error:
-          "No database specified in connection string. Cannot access any database.",
-      };
-    }
-
-    if (!requestedDatabase) {
-      return {
-        valid: true,
-        database: connectedDatabase,
-      };
-    }
-
-    if (requestedDatabase !== connectedDatabase) {
-      return {
-        valid: false,
-        database: "",
-        error: `Access denied. You can only access the connected database '${connectedDatabase}'. Requested database '${requestedDatabase}' is not allowed.`,
-      };
-    }
-
-    return {
-      valid: true,
-      database: connectedDatabase,
-    };
+    return validateAllowedDatabase(requestedDatabase);
   }
 
   private clampNumber(value: any, fallback: number, min: number, max: number): number {

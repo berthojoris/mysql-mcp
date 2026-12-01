@@ -5,7 +5,9 @@ import {
   TableInfo,
   ColumnInfo,
 } from "../validation/schemas";
-import { dbConfig } from "../config/config";
+import { getAllowedDatabases, validateDatabaseAccess } from "../config/databaseScope";
+
+const quoteDatabase = (database: string): string => `\`${database.replace(/`/g, "``")}\``;
 
 export class DatabaseTools {
   private db: DatabaseConnection;
@@ -24,33 +26,17 @@ export class DatabaseTools {
     error?: string;
   }> {
     try {
-      // Only return the database specified in the connection string
-      // This is a security measure to prevent access to other databases
-      if (!dbConfig.database) {
+      const databases = getAllowedDatabases();
+      if (databases.length === 0) {
         return {
           status: "error",
           error:
-            "No database specified in connection string. Please specify a database name in your MySQL connection URL.",
+            "No database specified in the connection string or database allowlist.",
         };
       }
-
-      // Verify the database exists and is accessible
-      const results = await this.db.query<any[]>(
-        "SELECT DATABASE() as current_database",
-      );
-      const currentDatabase = results[0]?.current_database;
-
-      if (!currentDatabase) {
-        return {
-          status: "error",
-          error:
-            "No database selected. Please ensure your connection string includes a valid database name.",
-        };
-      }
-
       return {
         status: "success",
-        data: [currentDatabase],
+        data: databases,
       };
     } catch (error: any) {
       return {
@@ -78,30 +64,12 @@ export class DatabaseTools {
     }
 
     try {
-      // Security validation: if database is specified, ensure it matches the connected database
-      if (params.database) {
-        if (!dbConfig.database) {
-          return {
-            status: "error",
-            error:
-              "No database specified in connection string. Cannot access other databases.",
-          };
-        }
-
-        if (params.database !== dbConfig.database) {
-          return {
-            status: "error",
-            error: `Access denied. You can only access the connected database '${dbConfig.database}'. Requested database '${params.database}' is not allowed.`,
-          };
-        }
+      const databaseAccess = validateDatabaseAccess(params.database);
+      if (!databaseAccess.valid) {
+        return { status: "error", error: databaseAccess.error };
       }
 
-      let query = "SHOW TABLES";
-
-      // If database is specified and validated, use it
-      if (params.database) {
-        query = `SHOW TABLES FROM \`${params.database}\``;
-      }
+      const query = `SHOW TABLES FROM ${quoteDatabase(databaseAccess.database)}`;
 
       const results = await this.db.query<any[]>(query);
       const tables = results.map((row) => {
@@ -125,7 +93,7 @@ export class DatabaseTools {
   /**
    * Read table schema (columns, types, keys, etc.)
    */
-  async readTableSchema(params: { table_name: string }): Promise<{
+  async readTableSchema(params: { table_name: string; database?: string }): Promise<{
     status: string;
     data?: ColumnInfo[];
     error?: string;
@@ -141,6 +109,10 @@ export class DatabaseTools {
     }
 
     try {
+      const databaseAccess = validateDatabaseAccess(params.database);
+      if (!databaseAccess.valid) {
+        return { status: "error", error: databaseAccess.error };
+      }
       const query = `
         SELECT
           COLUMN_NAME as column_name,
@@ -159,10 +131,7 @@ export class DatabaseTools {
           ORDINAL_POSITION
       `;
 
-      const results = await this.db.query<ColumnInfo[]>(query, [
-        dbConfig.database,
-        params.table_name,
-      ]);
+      const results = await this.db.query<ColumnInfo[]>(query, [databaseAccess.database, params.table_name]);
 
       return {
         status: "success",
@@ -191,20 +160,11 @@ export class DatabaseTools {
   }> {
     try {
       // Security validation
-      if (params.database && params.database !== dbConfig.database) {
-        return {
-          status: "error",
-          error: `Access denied. You can only access the connected database '${dbConfig.database}'.`,
-        };
+      const access = validateDatabaseAccess(params.database);
+      if (!access.valid) {
+        return { status: "error", error: access.error };
       }
-
-      const database = params.database || dbConfig.database;
-      if (!database) {
-        return {
-          status: "error",
-          error: "No database specified and none connected.",
-        };
-      }
+      const database = access.database;
 
       const maxTables = params.max_tables ? Math.min(Math.max(params.max_tables, 1), 500) : undefined;
       const includeRelationships = params.include_relationships ?? true;
@@ -353,20 +313,11 @@ export class DatabaseTools {
   }> {
     try {
        // Security validation
-      if (params.database && params.database !== dbConfig.database) {
-        return {
-          status: "error",
-          error: `Access denied. You can only access the connected database '${dbConfig.database}'.`,
-        };
+      const access = validateDatabaseAccess(params.database);
+      if (!access.valid) {
+        return { status: "error", error: access.error };
       }
-
-      const database = params.database || dbConfig.database;
-      if (!database) {
-        return {
-          status: "error",
-          error: "No database specified and none connected.",
-        };
-      }
+      const database = access.database;
 
       // Get tables and columns
       const columnsQuery = `

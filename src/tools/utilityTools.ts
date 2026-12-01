@@ -1,5 +1,6 @@
 import DatabaseConnection from "../db/connection";
 import { dbConfig } from "../config/config";
+import { validateDatabaseAccess } from "../config/databaseScope";
 import { validateGetTableRelationships, validateGetAllTablesRelationships } from "../validation/schemas";
 import fs from "fs";
 import path from "path";
@@ -256,7 +257,11 @@ export class UtilityTools {
     error?: string;
   }> {
     try {
-      const databaseName = params?.database || (this.db as any).pool.pool.config.connectionConfig.database;
+      const databaseAccess = validateDatabaseAccess(params?.database);
+      if (!databaseAccess.valid) {
+        return { status: "error", error: databaseAccess.error };
+      }
+      const databaseName = databaseAccess.database;
 
       // Get all tables in the database
       const tablesQuery = `

@@ -1,6 +1,6 @@
+import { validateDatabaseAccess as validateAllowedDatabase } from "../config/databaseScope";
 import DatabaseConnection from "../db/connection";
 import { SecurityLayer } from "../security/securityLayer";
-import { dbConfig } from "../config/config";
 import {
   validateListStoredProcedures,
   validateGetStoredProcedureInfo,
@@ -27,38 +27,7 @@ export class StoredProcedureTools {
     database: string;
     error?: string;
   } {
-    const connectedDatabase = dbConfig.database;
-
-    if (!connectedDatabase) {
-      return {
-        valid: false,
-        database: "",
-        error:
-          "No database specified in connection string. Cannot access any database.",
-      };
-    }
-
-    // If no database is requested, use the connected database
-    if (!requestedDatabase) {
-      return {
-        valid: true,
-        database: connectedDatabase,
-      };
-    }
-
-    // If a specific database is requested, ensure it matches the connected database
-    if (requestedDatabase !== connectedDatabase) {
-      return {
-        valid: false,
-        database: "",
-        error: `Access denied. You can only access the connected database '${connectedDatabase}'. Requested database '${requestedDatabase}' is not allowed.`,
-      };
-    }
-
-    return {
-      valid: true,
-      database: connectedDatabase,
-    };
+    return validateAllowedDatabase(requestedDatabase);
   }
 
   /**

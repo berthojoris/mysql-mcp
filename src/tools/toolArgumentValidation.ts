@@ -273,7 +273,14 @@ export function validateToolArguments(
       case "create_record":
         return validateCreateRecord(args);
       case "read_records":
-        return validateReadRecords(args);
+        {
+          const result = validateReadRecords(args);
+          if (!result.valid) return result;
+          if (args.database !== undefined && !validateValue(args.database).valid) {
+            return { valid: false, errors: ["Invalid database name"] };
+          }
+          return result;
+        }
       case "update_record":
         return validateUpdateRecord(args);
       case "delete_record":
@@ -322,6 +329,9 @@ export function validateToolArguments(
         return { valid: true };
       case "get_column_statistics":
       case "read_table_schema":
+        if (args.database !== undefined && !validateValue(args.database).valid) {
+          return { valid: false, errors: ["Invalid database name"] };
+        }
         if (args.table_name) {
           const validation = validateTableName(args.table_name);
           if (!validation.valid) {
@@ -330,6 +340,15 @@ export function validateToolArguments(
               errors: [validation.error || "Invalid table name"],
             };
           }
+        }
+        return { valid: true };
+      case "export_table_to_csv":
+        if (args.database !== undefined && !validateValue(args.database).valid) {
+          return { valid: false, errors: ["Invalid database name"] };
+        }
+        if (args.table_name) {
+          const validation = validateTableName(args.table_name);
+          if (!validation.valid) return { valid: false, errors: [validation.error || "Invalid table name"] };
         }
         return { valid: true };
       default:

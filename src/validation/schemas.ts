@@ -45,7 +45,8 @@ export const readTableSchemaSchema = {
   type: 'object',
   required: ['table_name'],
   properties: {
-    table_name: { type: 'string' }
+    table_name: { type: 'string' },
+    database: { type: 'string' }
   },
   additionalProperties: false
 };
@@ -68,6 +69,7 @@ export const readRecordsSchema = {
   required: ['table_name'],
   properties: {
     table_name: { type: 'string' },
+    database: { type: 'string' },
     filters: { 
       type: 'array',
       items: {

@@ -1,9 +1,10 @@
+import { validateDatabaseAccess as validateAllowedDatabase } from "../config/databaseScope";
 import DatabaseConnection from "../db/connection";
 import { SecurityLayer } from "../security/securityLayer";
-import { dbConfig } from "../config/config";
 
 export interface QueryBuildingState {
     session_id: string;
+    database?: string;
     intent: string;
     context?: "analytics" | "reporting" | "data_entry" | "schema_exploration";
     tables: string[];
@@ -151,35 +152,14 @@ export class SmartQueryBuilderTools {
         database: string;
         error?: string;
     } {
-        const connectedDatabase = dbConfig.database;
 
-        if (!connectedDatabase) {
-            return {
-                valid: false,
-                database: "",
-                error: "No database specified in connection string. Cannot access any database.",
-            };
-        }
+      return validateAllowedDatabase(requestedDatabase);
 
-        if (!requestedDatabase) {
-            return {
-                valid: true,
-                database: connectedDatabase,
-            };
-        }
+    }
 
-        if (requestedDatabase !== connectedDatabase) {
-            return {
-                valid: false,
-                database: "",
-                error: `Access denied. You can only access the connected database '${connectedDatabase}'. Requested database '${requestedDatabase}' is not allowed.`,
-            };
-        }
-
-        return {
-            valid: true,
-            database: connectedDatabase,
-        };
+    private quoteTableReference(database: string | undefined, table: string): string {
+        const quote = (value: string) => `\`${value.replace(/`/g, "``")}\``;
+        return database ? `${quote(database)}.${quote(table)}` : quote(table);
     }
 
     private async getDatabaseSchema(database: string): Promise<{
@@ -327,10 +307,10 @@ export class SmartQueryBuilderTools {
             query += columnList;
         }
 
-        query += ` FROM ${state.tables[0]}`;
+        query += ` FROM ${this.quoteTableReference(state.database, state.tables[0])}`;
 
         for (const join of state.joins) {
-            query += ` ${join.join_type} JOIN ${join.to_table} ON ${join.from_table}.${join.from_column} = ${join.to_table}.${join.to_column}`;
+            query += ` ${join.join_type} JOIN ${this.quoteTableReference(state.database, join.to_table)} ON ${join.from_table}.${join.from_column} = ${join.to_table}.${join.to_column}`;
         }
 
         if (state.conditions.length > 0) {
@@ -363,7 +343,7 @@ export class SmartQueryBuilderTools {
         if (state.aggregations.length > 0 && state.group_by.length === 0) {
             query = "SELECT " + state.aggregations.map(agg => 
                 `${agg.function}(${agg.table}.${agg.column}) AS ${agg.alias}`
-            ).join(", ") + ` FROM ${state.tables[0]}`;
+            ).join(", ") + ` FROM ${this.quoteTableReference(state.database, state.tables[0])}`;
         }
 
         if (state.conditions.length > 0 && state.aggregations.length > 0) {
@@ -449,6 +429,7 @@ export class SmartQueryBuilderTools {
                 current_step: "select_tables",
                 state: {
                     session_id: sessionId,
+                    database,
                     intent,
                     context,
                     tables: [],

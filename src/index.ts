@@ -103,7 +103,7 @@ export class MySQLMCP {
     return await this.dbTools.listTables(params);
   }
 
-  async readTableSchema(params: { table_name: string }) {
+  async readTableSchema(params: { table_name: string; database?: string }) {
     const check = this.checkToolEnabled("readTableSchema");
     if (!check.enabled) {
       return { status: "error", error: check.error };
@@ -503,6 +503,7 @@ export class MySQLMCP {
   // Data Export Tools
   async exportTableToCSV(params: {
     table_name: string;
+    database?: string;
     filters?: any[];
     pagination?: { page: number; limit: number };
     sorting?: { field: string; direction: "asc" | "desc" };

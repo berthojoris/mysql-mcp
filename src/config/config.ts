@@ -10,6 +10,7 @@ export interface DatabaseConfig {
   user: string;
   password: string;
   database: string;
+  allowedDatabases: string[];
 }
 
 export const dbConfig: DatabaseConfig = {
@@ -19,6 +20,10 @@ export const dbConfig: DatabaseConfig = {
   password: process.env.DB_PASSWORD || '',
   // Empty means no database selected; never default to the mysql system schema
   database: process.env.DB_NAME || '',
+  allowedDatabases: (process.env.MCP_ALLOWED_DATABASES || '')
+    .split(',')
+    .map((database) => database.trim())
+    .filter(Boolean),
 };
 
 export default {
