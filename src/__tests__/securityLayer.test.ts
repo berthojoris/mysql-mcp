@@ -1,5 +1,8 @@
 import SecurityLayer from "../security/securityLayer";
-import { FeatureConfig } from "../config/featureConfig";
+import { FeatureConfig, ToolCategory } from "../config/featureConfig";
+import { dbConfig } from "../config/config";
+import { validateDatabaseAccess } from "../config/databaseScope";
+import { validateDatabaseQueryScope } from "../security/databaseQueryScope";
 
 const readOnly = () => new SecurityLayer(new FeatureConfig("list,read,utility"));
 const withExecute = () =>
@@ -132,5 +135,72 @@ describe("SecurityLayer.validateQuery - qualified system schema names", () => {
       valid: true,
       queryType: "SELECT",
     });
+  });
+});
+
+describe("Multi-database allowlist and secondary database permissions", () => {
+  const originalDatabase = dbConfig.database;
+  const originalAllowed = [...dbConfig.allowedDatabases];
+  const originalSecondaryPerms = [...dbConfig.allowedDatabasesPermissions];
+
+  beforeEach(() => {
+    dbConfig.database = "mydb";
+    dbConfig.allowedDatabases = ["database_a", "database_b"];
+    dbConfig.allowedDatabasesPermissions = ["list", "read"];
+  });
+
+  afterAll(() => {
+    dbConfig.database = originalDatabase;
+    dbConfig.allowedDatabases = originalAllowed;
+    dbConfig.allowedDatabasesPermissions = originalSecondaryPerms;
+  });
+
+  it("allows reading from secondary databases while blocking writes/DDL on them", () => {
+    expect(validateDatabaseAccess("database_a", [ToolCategory.READ]).valid).toBe(true);
+    expect(validateDatabaseAccess("database_a", [ToolCategory.LIST]).valid).toBe(true);
+    expect(validateDatabaseAccess("database_a", [ToolCategory.CREATE]).valid).toBe(false);
+    expect(validateDatabaseAccess("database_a", [ToolCategory.DDL]).valid).toBe(false);
+    expect(validateDatabaseAccess("mydb", [ToolCategory.DDL]).valid).toBe(true);
+    expect(validateDatabaseAccess("other_db", [ToolCategory.READ]).valid).toBe(false);
+  });
+
+  it("allows copying table structure and rows from read-only secondary database to primary", () => {
+    expect(
+      validateDatabaseQueryScope("CREATE TABLE mydb.users_copy LIKE database_a.users").valid,
+    ).toBe(true);
+    expect(
+      validateDatabaseQueryScope("INSERT INTO mydb.users_copy SELECT * FROM database_a.users").valid,
+    ).toBe(true);
+    expect(
+      validateDatabaseQueryScope("SELECT * FROM mydb.orders o JOIN database_a.users u ON o.user_id = u.id").valid,
+    ).toBe(true);
+    expect(validateDatabaseQueryScope("SHOW TABLES FROM database_a").valid).toBe(true);
+  });
+
+  it("blocks writes, deletes, and DDL targeting read-only secondary databases", () => {
+    expect(
+      validateDatabaseQueryScope("INSERT INTO database_a.users SELECT * FROM mydb.users").valid,
+    ).toBe(false);
+    expect(
+      validateDatabaseQueryScope("UPDATE database_a.users SET name = 'x' WHERE id = 1").valid,
+    ).toBe(false);
+    expect(
+      validateDatabaseQueryScope("UPDATE mydb.a, database_a.b SET mydb.a.x = 1").valid,
+    ).toBe(false);
+    expect(
+      validateDatabaseQueryScope("DELETE FROM database_a.users WHERE id = 1").valid,
+    ).toBe(false);
+    expect(
+      validateDatabaseQueryScope("DROP TABLE database_a.users").valid,
+    ).toBe(false);
+    expect(
+      validateDatabaseQueryScope("CREATE TABLE database_a.new_tbl LIKE mydb.users").valid,
+    ).toBe(false);
+  });
+
+  it("inherits main permissions when secondary permissions override is empty", () => {
+    dbConfig.allowedDatabasesPermissions = [];
+    expect(validateDatabaseAccess("database_a", [ToolCategory.DDL]).valid).toBe(true);
+    expect(validateDatabaseQueryScope("DROP TABLE database_a.users").valid).toBe(true);
   });
 });

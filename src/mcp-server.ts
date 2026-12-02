@@ -14,6 +14,8 @@ import { getEnabledTools, isToolEnabled } from "./tools/toolRegistry";
 import { validateToolArguments } from "./tools/toolArgumentValidation";
 import { withToolAnnotations } from "./tools/toolAnnotations";
 import { getRuntimeConfig, RuntimeConfig } from "./config/runtimeConfig";
+import { validateDatabaseAccess } from "./config/databaseScope";
+import { toolCategoryMap } from "./config/featureConfig";
 import DatabaseConnection from "./db/connection";
 import { inspectGrants } from "./security/grantInspector";
 import { AuditLogger, summarizeArguments } from "./server/auditLogger";
@@ -2471,6 +2473,17 @@ const invokeTool = async (
   }
 
   const methodName = TOOL_METHOD_OVERRIDES[toolName] || toCamelCase(toolName);
+
+  if (args && typeof args.database === "string" && args.database.trim() !== "") {
+    const category = toolCategoryMap[methodName] || toolCategoryMap[toolName];
+    if (category) {
+      const dbAccess = validateDatabaseAccess(args.database.trim(), [category]);
+      if (!dbAccess.valid) {
+        throw new Error(dbAccess.error);
+      }
+    }
+  }
+
   const method = (mysqlMCP as any)[methodName];
 
   if (typeof method !== "function") {

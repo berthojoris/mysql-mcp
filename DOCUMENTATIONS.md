@@ -1,7 +1,7 @@
 # MySQL MCP Server - Documentation
 
-**Last Updated:** 2026-12-01 14:33:14
-**Version:** 1.47.0
+**Last Updated:** 2026-12-02 09:58:09
+**Version:** 1.48.0
 **Total Tools:** 88
 
 Comprehensive documentation for the MySQL MCP Server. For quick start, see [README.md](README.md).
@@ -71,6 +71,31 @@ Use `--databases` to add databases to the one in the MySQL URL. The URL database
 ```
 
 In this example, the server may access `mydb`, `database_a`, and `database_b`, with the same `list,read,utility` permissions. Omit `--databases` to retain single-database access. The option can also be set with `MCP_ALLOWED_DATABASES=database_a,database_b`. The MySQL account must still have grants for each allowed database; MySQL grants remain the database-level security boundary.
+
+#### Separate permissions for secondary databases
+
+Use `--databases-permissions` (or `MCP_ALLOWED_DATABASES_PERMISSIONS`) to restrict the permissions applied to databases listed in `--databases` independently from the primary database in the MySQL URL. When omitted, secondary databases inherit the global permissions.
+
+```json
+{
+  "mcpServers": {
+    "mysql": {
+      "command": "npx",
+      "type": "stdio",
+      "args": [
+        "-y",
+        "@berthojoris/mcp-mysql-server",
+        "mysql://user:pass@localhost:3306/mydb",
+        "list,read,create,update,execute,ddl",
+        "--databases=database_a,database_b",
+        "--databases-permissions=list,read"
+      ]
+    }
+  }
+}
+```
+
+With this configuration, `mydb` has full `list,read,create,update,execute,ddl` permissions, while `database_a` and `database_b` are restricted to `list,read`. Cross-database operations such as copying a table or rows from `database_a` into `mydb` (`CREATE TABLE mydb.new_tbl LIKE database_a.src_tbl` and `INSERT INTO mydb.new_tbl SELECT * FROM database_a.src_tbl`) are allowed because `database_a` is only read and `mydb` is the write/DDL target.
 
 > **Credentials with special characters**: if the username or password in the connection string contains URL-reserved characters (`@`, `:`, `/`, `?`, `#`, `%`, `&`, etc.), URL-encode them — e.g. the password `p@ss:w0rd` becomes `p%40ss%3Aw0rd`, giving `mysql://user:p%40ss%3Aw0rd@host:3306/db`. The server passes both the username and password through `decodeURIComponent()` before connecting, including when only one of the two is set.
 

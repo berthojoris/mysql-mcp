@@ -11,6 +11,7 @@ export interface DatabaseConfig {
   password: string;
   database: string;
   allowedDatabases: string[];
+  allowedDatabasesPermissions: string[];
 }
 
 export const dbConfig: DatabaseConfig = {
@@ -23,6 +24,10 @@ export const dbConfig: DatabaseConfig = {
   allowedDatabases: (process.env.MCP_ALLOWED_DATABASES || '')
     .split(',')
     .map((database) => database.trim())
+    .filter(Boolean),
+  allowedDatabasesPermissions: (process.env.MCP_ALLOWED_DATABASES_PERMISSIONS || '')
+    .split(',')
+    .map((permission) => permission.trim().toLowerCase())
     .filter(Boolean),
 };
 

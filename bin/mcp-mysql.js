@@ -18,6 +18,7 @@ const FLAG_ENV = {
   host: "MCP_HTTP_HOST",
   port: "MCP_HTTP_PORT",
   databases: "MCP_ALLOWED_DATABASES",
+  "databases-permissions": "MCP_ALLOWED_DATABASES_PERMISSIONS",
 };
 
 const positional = [];
@@ -38,7 +39,7 @@ for (let i = 0; i < rawArgs.length; i++) {
   const envName = FLAG_ENV[flag];
   if (!envName) {
     console.error(`Error: unknown option ${arg}`);
-    console.error("Options: --transport=stdio|http, --http, --stdio, --host=<addr>, --port=<n>, --databases=<name,...>");
+    console.error("Options: --transport=stdio|http, --http, --stdio, --host=<addr>, --port=<n>, --databases=<name,...>, --databases-permissions=<perm,...>");
     process.exit(1);
   }
   const value = inlineValue !== undefined ? inlineValue : rawArgs[++i];
@@ -73,7 +74,7 @@ for (let i = 0; i < args.length; i++) {
 if (!mysqlUrl) {
   console.error("Error: MySQL connection URL is required");
   console.error(
-    "Usage: mcp-mysql mysql://user:password@host:port/dbname [permissions] [categories] [--databases=<name,...>] [--transport=stdio|http] [--host=<addr>] [--port=<n>]",
+    "Usage: mcp-mysql mysql://user:password@host:port/dbname [permissions] [categories] [--databases=<name,...>] [--databases-permissions=<perm,...>] [--transport=stdio|http] [--host=<addr>] [--port=<n>]",
   );
   console.error("");
   console.error("Examples:");
