@@ -1,3 +1,4 @@
+import { mysqlAuth, mysqlAuthHint } from "../config/mysqlAuth";
 import { sshConfig } from "../config/sshConfig";
 import { loadRuntimeConfig } from "../config/runtimeConfig";
 
@@ -138,4 +139,28 @@ it("requires a host pin and supports an agent without a key file", () => {
     process.env.SSH_LOCAL_PORT = "70000";
     expect(() => sshConfig()).toThrow("SSH_LOCAL_PORT");
   } finally { process.env = previous; }
+});
+
+describe("MySQL SHA-2 authentication", () => {
+  const retrieval = { MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "true" };
+  it("defaults to no key retrieval even for SSH", () => {
+    expect(mysqlAuth("127.0.0.1", true, {})).toEqual({ allowPublicKeyRetrieval: false });
+  });
+  it("limits explicit retrieval to SSH loopback", () => {
+    expect(mysqlAuth("127.0.0.1", true, retrieval).allowPublicKeyRetrieval).toBe(true);
+    expect(() => mysqlAuth("localhost", false, retrieval)).toThrow("verified SSH");
+    expect(() => mysqlAuth("db.example.com", true, retrieval)).toThrow("verified SSH");
+  });
+  it("fails closed on invalid settings", () => {
+    expect(() => mysqlAuth("localhost", true, { MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL: "yes" })).toThrow();
+    expect(() => mysqlAuth("localhost", true, { ...retrieval, MYSQL_SSL_CA_PATH: "ca" })).toThrow();
+    expect(() => mysqlAuth("127.0.0.1", true, { MYSQL_SSL_CA_PATH: "ca" })).toThrow("DNS");
+    expect(() => mysqlAuth("localhost", false, { MYSQL_SERVER_PUBLIC_KEY_PATH: __filename })).toThrow("RSA");
+    expect(() => mysqlAuth("localhost", true, { MYSQL_SSL_CA_PATH: __filename })).toThrow("PEM");
+  });
+  it("provides actionable authentication diagnostics", () => {
+    expect(mysqlAuthHint("PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED")).toContain("MYSQL_SERVER_PUBLIC_KEY_PATH");
+    expect(mysqlAuthHint("HANDSHAKE_SSL_ERROR")).toContain("MYSQL_SSL_CA_PATH");
+    expect(mysqlAuthHint("ERR_TLS_CERT_ALTNAME_INVALID")).toContain("MYSQL_SSL_CA_PATH");
+  });
 });

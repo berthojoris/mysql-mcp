@@ -5,6 +5,11 @@ All notable changes to the MySQL MCP Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.49.1] - 2026-12-15
+
+- Support mysql2 3.27 SHA-2 authentication with pinned MySQL RSA keys, verified TLS or explicit key retrieval over pinned SSH to loopback.
+- Apply the same policy to grants, pool recovery and query cancellation, with actionable startup and connection diagnostics.
+
 ## [1.49.0] - 2026-12-15
 
 - Added native ssh2 tunnels with pinned host keys, key files or agents, dynamic loopback ports and automatic pool recovery without SQL replay.

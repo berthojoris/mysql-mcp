@@ -1,8 +1,14 @@
 # MySQL MCP Server - Documentation
 
-**Last Updated:** 2026-12-15 11:25:22
-**Version:** 1.49.0
+**Last Updated:** 2026-12-15 16:51:42
+**Version:** 1.49.1
 **Total Tools:** 88
+
+## MySQL authentication (1.49.1)
+
+For MySQL SHA-2 full authentication, set MYSQL_SERVER_PUBLIC_KEY_PATH to a trusted local PEM copy of the MySQL server RSA public key, or MYSQL_SSL_CA_PATH to the issuing CA PEM for verified TLS. Use the database certificate hostname in the URL with TLS, including through SSH. An SSH fingerprint cannot replace a MySQL key. Never copy the server private key.
+
+For Forge with MySQL on the SSH server's loopback interface, MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL=true explicitly permits RSA key retrieval inside the verified SSH tunnel. It defaults to false. Direct connections must use a trusted key or verified TLS for full SHA-2 authentication. The same settings apply to grants, pooled connections, recovery and query cancellation. Restart MCP after changing settings.
 
 ## Native SSH and production access (1.49.0)
 

@@ -1,3 +1,5 @@
+import { createConnection as connectTcp } from "node:net";
+import { mysqlAuth, mysqlAuthHint } from "../config/mysqlAuth";
 import { SshTunnel } from "./sshTunnel";
 import { sshConfig } from "../config/sshConfig";
 import { databaseLimits, safetyConfig } from "../config/safetyConfig";
@@ -38,9 +40,20 @@ class DatabaseConnection {
   private cleanupTimer: NodeJS.Timeout;
   private lastProbe?: { connected: boolean; latency: number; errorCode?: string };
 
+  private readonly auth: mysql.ConnectionOptions;
+
+  private connectionOptions(): mysql.ConnectionOptions {
+    const endpoint = this.endpoint;
+    // mysql2 uses host for SNI and identity checks. Only the socket goes to the tunnel.
+    const target = this.tunnel && this.auth.ssl
+      ? { host: dbConfig.host, port: dbConfig.port, stream: () => connectTcp(endpoint) }
+      : endpoint;
+    return { ...target, ...this.auth, user: dbConfig.user, password: dbConfig.password };
+  }
+
   private createPool() {
     return mysql.createPool({
-      ...this.endpoint, user: dbConfig.user, password: dbConfig.password,
+      ...this.connectionOptions(),
       database: dbConfig.database || undefined, waitForConnections: true,
       connectionLimit: this.limits.connections, queueLimit: safetyConfig().production ? 30 : 0,
     });
@@ -60,6 +73,8 @@ class DatabaseConnection {
   public diagnostics() {
     return {
       ssh: this.tunnel?.diagnostics() ?? { enabled: false },
+      mysqlAuthentication: this.auth.ssl ? "verified-tls" : this.auth.serverPublicKey ? "pinned-rsa" :
+        this.auth.allowPublicKeyRetrieval ? "ssh-loopback-retrieval" : "driver-default",
       databaseProbe: this.lastProbe ?? { connected: null },
       safetyMode: safetyConfig().production ? "production" : "standard",
       dataMode: safetyConfig().live ? "live" : "cached",
@@ -79,6 +94,7 @@ class DatabaseConnection {
 
   private constructor() {
     const config = sshConfig();
+    this.auth = mysqlAuth(dbConfig.host, !!config);
     if (config) {
       this.tunnel = new SshTunnel(config, async port => {
         this.endpoint = { host: "127.0.0.1", port };
@@ -257,10 +273,8 @@ class DatabaseConnection {
     let killer: mysql.Connection | undefined;
     try {
       killer = await mysql.createConnection({
-        ...this.endpoint,
+        ...this.connectionOptions(),
         connectTimeout: 3000,
-        user: dbConfig.user,
-        password: dbConfig.password,
       });
       await killer.query({ sql: `KILL QUERY ${Number(threadId)}`, timeout: 3000 });
     } catch (error: any) {
@@ -319,7 +333,7 @@ class DatabaseConnection {
     } catch (error: any) {
       const errorCode = this.tunnel?.errorCode || error.code || "MYSQL_CONNECTION_FAILED";
       this.lastProbe = { connected: false, latency: -1, errorCode };
-      return { ...this.lastProbe, error: errorCode };
+      return { ...this.lastProbe, error: mysqlAuthHint(errorCode) || errorCode };
     }
   }
 

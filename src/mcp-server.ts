@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { mysqlAuthHint } from "./config/mysqlAuth";
 
 import fs from "fs";
 import path from "path";
@@ -1112,7 +1113,7 @@ const TOOLS: Tool[] = withToolAnnotations([
   },
   {
     name: "describe_connection",
-    description: "Reports SSH verification, reconnects, data mode and database details: host, database name, user, port, and connection status. Use to verify which database you're connected to.",
+    description: "Reports MySQL authentication policy, SSH verification, reconnects, data mode and database details: host, database name, user, port, and connection status. Use to verify which database you're connected to.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -1148,7 +1149,7 @@ const TOOLS: Tool[] = withToolAnnotations([
   {
     name: "test_connection",
     description:
-      "Probes MySQL with a ping and reports SSH status, latency and failure codes. Returns connection status and response time. Use to troubleshoot connection issues or check database availability.",
+      "Reports the MySQL authentication policy and probes MySQL with a ping and reports SSH status, latency and failure codes. Returns connection status and response time. Use to troubleshoot connection issues or check database availability.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -2778,6 +2779,13 @@ const checkDatabaseUserGrants = async (runtimeConfig: RuntimeConfig): Promise<vo
   try {
     grants = await DatabaseConnection.getInstance().getCurrentUserGrants();
   } catch (error: any) {
+    const hint = mysqlAuthHint(error.code || error.message);
+    if (hint) {
+      const message = "MySQL authentication failed before grant verification (" + (error.code || error.message) + "). " + hint;
+      if (required) throw new Error(message);
+      console.error(message);
+      return;
+    }
     if (required) {
       throw new Error(`MCP_REQUIRE_READONLY_DB_USER: could not read grants: ${error.message}`);
     }

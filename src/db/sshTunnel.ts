@@ -1,3 +1,4 @@
+import { mysqlAuthHint } from "../config/mysqlAuth";
 import { createHash } from "node:crypto";
 import { createServer, Socket } from "node:net";
 import { Client } from "ssh2";
@@ -133,7 +134,7 @@ export class SshTunnel {
           resolve();
         } catch (err: any) {
           const code = this.errorCode || err.code || "MYSQL_CONNECTION_FAILED";
-          fail(code, ["SSH_FORWARDING_DENIED", "ER_ACCESS_DENIED_ERROR", "MYSQL_UNSAFE_GRANTS"].includes(code));
+          fail(code, !!mysqlAuthHint(code) || ["SSH_FORWARDING_DENIED", "ER_ACCESS_DENIED_ERROR", "MYSQL_UNSAFE_GRANTS"].includes(code));
         }
       });
       try {

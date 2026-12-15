@@ -4,7 +4,7 @@
 
 **A production-ready Model Context Protocol (MCP) server for MySQL database integration with AI agents**
 
-**Last Updated:** 2026-12-15 11:25:22
+**Last Updated:** 2026-12-15 16:58:08
 
 [![npm version](https://img.shields.io/npm/v/@berthojoris/mcp-mysql-server)](https://www.npmjs.com/package/@berthojoris/mcp-mysql-server)
 [![npm downloads](https://img.shields.io/npm/dm/@berthojoris/mcp-mysql-server)](https://www.npmjs.com/package/@berthojoris/mcp-mysql-server)
@@ -18,7 +18,7 @@
 
 ---
 
-## SSH access for Forge and VPS databases (1.49.0)
+## SSH access for Forge and VPS databases (1.49.1)
 
 Use an independently verified server fingerprint. Set DB_PASSWORD in the MCP process environment or secret manager. The URL host is resolved from the SSH server. No public MySQL port is needed.
 
@@ -35,6 +35,7 @@ Use an independently verified server fingerprint. Set DB_PASSWORD in the MCP pro
         "SSH_PRIVATE_KEY_PATH": "C:/Users/USER/.ssh/id_ed25519",
         "SSH_HOST_KEY_SHA256": "SHA256:REPLACE_WITH_VERIFIED_FINGERPRINT",
         "SSH_AUTO_RECONNECT": "true",
+        "MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL": "true",
         "MCP_SAFETY_MODE": "production",
         "MCP_DATA_MODE": "live"
       }
@@ -42,6 +43,8 @@ Use an independently verified server fingerprint. Set DB_PASSWORD in the MCP pro
   }
 }
 ```
+
+The example explicitly allows MySQL RSA key retrieval because the target is loopback on the verified SSH host. Keep this setting scoped to the Forge MCP process. For direct connections or a separate database host, omit it and use MYSQL_SERVER_PUBLIC_KEY_PATH (trusted MySQL RSA public PEM) or MYSQL_SSL_CA_PATH (CA PEM and a matching DNS hostname). Choose only one method. See [MySQL authentication](DOCUMENTATIONS.md#mysql-authentication-1491).
 
 Production requires a read-only MySQL account. SSH defaults to a dynamic loopback port. Reconnection discards transactions and never replays SQL. See [configuration and limits](DOCUMENTATIONS.md#native-ssh-and-production-access-1490).
 
