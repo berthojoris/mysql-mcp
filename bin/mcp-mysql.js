@@ -150,7 +150,7 @@ try {
     value ? decodeURIComponent(value) : value;
   const auth = {
     user: decodeAuthField(url.username) || "root",
-    password: decodeAuthField(url.password) || "",
+    password: decodeAuthField(url.password) || process.env.DB_PASSWORD || "",
   };
 
   connectionConfig = {

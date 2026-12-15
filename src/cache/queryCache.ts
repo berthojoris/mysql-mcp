@@ -1,3 +1,4 @@
+import { safetyConfig } from "../config/safetyConfig";
 import crypto from "crypto";
 
 /**
@@ -59,6 +60,8 @@ export class QueryCache {
   };
   private accessOrder: string[]; // Track access order for LRU eviction
 
+  private readonly live = safetyConfig().live;
+
   private constructor() {
     this.cache = new Map();
     this.config = { ...DEFAULT_CONFIG };
@@ -83,7 +86,7 @@ export class QueryCache {
    * Load cache configuration from environment variables
    */
   private loadConfigFromEnv(): void {
-    if (process.env.CACHE_ENABLED !== undefined) {
+    if (!this.live && process.env.CACHE_ENABLED !== undefined) {
       this.config.enabled = process.env.CACHE_ENABLED === "true";
     }
     if (process.env.CACHE_TTL_MS) {
@@ -370,6 +373,7 @@ export class QueryCache {
    * Update cache configuration
    */
   public setConfig(config: Partial<CacheConfig>): void {
+    if (this.live && config.enabled) throw new Error("Cache disabled in live mode");
     this.config = { ...this.config, ...config };
 
     // If cache is disabled, clear it
@@ -382,6 +386,7 @@ export class QueryCache {
    * Enable caching
    */
   public enable(): void {
+    if (this.live) throw new Error("Cache disabled in live mode");
     this.config.enabled = true;
   }
 

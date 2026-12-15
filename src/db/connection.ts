@@ -1,3 +1,7 @@
+import { SshTunnel } from "./sshTunnel";
+import { sshConfig } from "../config/sshConfig";
+import { databaseLimits, safetyConfig } from "../config/safetyConfig";
+import { inspectGrants } from "../security/grantInspector";
 import mysql from "mysql2/promise";
 import { dbConfig } from "../config/config";
 import { QueryLogger } from "./queryLogger";
@@ -19,7 +23,7 @@ interface TransactionInfo {
 
 class QueryTimeoutError extends Error {
   constructor(timeoutMs: number) {
-    super(`Query exceeded the ${timeoutMs} ms timeout and was cancelled`);
+    super(`Query exceeded the ${timeoutMs} ms timeout. Cancellation requested, verify any write before retrying`);
   }
 }
 
@@ -27,7 +31,45 @@ const currentSessionId = (): string | undefined => getRequestContext()?.sessionI
 
 class DatabaseConnection {
   private static instance: DatabaseConnection;
-  private pool: mysql.Pool;
+  private pool!: mysql.Pool;
+  private tunnel?: SshTunnel;
+  private endpoint = { host: dbConfig.host, port: dbConfig.port };
+  private limits = databaseLimits();
+  private cleanupTimer: NodeJS.Timeout;
+  private lastProbe?: { connected: boolean; latency: number; errorCode?: string };
+
+  private createPool() {
+    return mysql.createPool({
+      ...this.endpoint, user: dbConfig.user, password: dbConfig.password,
+      database: dbConfig.database || undefined, waitForConnections: true,
+      connectionLimit: this.limits.connections, queueLimit: safetyConfig().production ? 30 : 0,
+    });
+  }
+
+  private invalidate() {
+    for (const tx of this.activeTransactions.values()) {
+      clearTimeout(tx.timeout);
+      tx.connection.destroy();
+    }
+    this.activeTransactions.clear();
+    this.queryCache.clear();
+    this.lastProbe = undefined;
+    if (this.pool) void this.pool.end().catch(() => undefined);
+  }
+
+  public diagnostics() {
+    return {
+      ssh: this.tunnel?.diagnostics() ?? { enabled: false },
+      databaseProbe: this.lastProbe ?? { connected: null },
+      safetyMode: safetyConfig().production ? "production" : "standard",
+      dataMode: safetyConfig().live ? "live" : "cached",
+    };
+  }
+
+  private async readyPool() {
+    if (this.tunnel) await this.tunnel.ensure();
+    return this.pool;
+  }
   private activeTransactions: Map<string, TransactionInfo>;
   private queryCache: QueryCache;
   private readonly TRANSACTION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes default timeout
@@ -36,17 +78,21 @@ class DatabaseConnection {
   private transactionMonitorInterval?: NodeJS.Timeout;
 
   private constructor() {
-    this.pool = mysql.createPool({
-      host: dbConfig.host,
-      port: dbConfig.port,
-      user: dbConfig.user,
-      password: dbConfig.password,
-      // No default schema unless one was configured
-      database: dbConfig.database || undefined,
-      waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0,
-    });
+    const config = sshConfig();
+    if (config) {
+      this.tunnel = new SshTunnel(config, async port => {
+        this.endpoint = { host: "127.0.0.1", port };
+        const pool = this.pool = this.createPool();
+        if (getRuntimeConfig().requireReadOnlyDbUser) {
+          const grants = await this.grants(pool);
+          if (!grants.length || !inspectGrants(grants).readOnly)
+            throw Object.assign(new Error("Unsafe grants"), { code: "MYSQL_UNSAFE_GRANTS" });
+        } else {
+          const connection = await pool.getConnection();
+          try { await connection.ping(); } finally { connection.release(); }
+        }
+      }, () => this.invalidate());
+    } else this.pool = this.createPool();
     this.activeTransactions = new Map();
     this.queryCache = QueryCache.getInstance();
     
@@ -54,7 +100,7 @@ class DatabaseConnection {
     this.startTransactionMonitor();
     
     // Set up periodic cleanup of expired transactions
-    setInterval(
+    this.cleanupTimer = setInterval(
       () => {
         this.cleanupExpiredTransactions();
       },
@@ -70,11 +116,7 @@ class DatabaseConnection {
   }
 
   public async getConnection(): Promise<mysql.PoolConnection> {
-    try {
-      return await this.pool.getConnection();
-    } catch (error) {
-      throw new Error(`Failed to get database connection: ${error}`);
-    }
+    return (await this.readyPool()).getConnection();
   }
 
   public async query<T>(
@@ -98,6 +140,8 @@ class DatabaseConnection {
     const startTime = Date.now();
     try {
       const results = await this.runPooledQuery(sql, params);
+      if (this.limits.rows && Array.isArray(results) && results.length > this.limits.rows)
+        throw new Error("MCP_MAX_ROWS exceeded. Use a smaller LIMIT.");
       const duration = Date.now() - startTime;
       QueryLogger.log(sql, params, duration, "success");
 
@@ -124,7 +168,7 @@ class DatabaseConnection {
   private async runPooledQuery(sql: string, params?: any[]): Promise<any> {
     const timeoutMs = getRuntimeConfig().queryTimeoutMs;
     if (timeoutMs <= 0) {
-      const [results] = await this.pool.query(sql, params);
+      const [results] = await (await this.readyPool()).query(sql, params);
       return results;
     }
 
@@ -149,9 +193,32 @@ class DatabaseConnection {
   }
 
   /**
-   * Run a statement and cancel it with KILL QUERY once timeoutMs elapses.
-   * `timedOut` is true when the cancellation fired, even if the statement won the race.
+   * Stop reading as soon as the production request exceeds its budget.
    */
+  private async boundedRead(connection: mysql.PoolConnection, sql: string, params?: any[]) {
+    const context = getRequestContext();
+    const rows: unknown[] = [];
+    let bytes = 0;
+    const maxBytes = getRuntimeConfig().maxResultBytes;
+    const raw = connection.connection as unknown as import("mysql2").Connection;
+    const stream = raw.query(sql, params).stream({ highWaterMark: 1 });
+    try {
+      for await (const row of stream) {
+        if (context) context.rowsRead = (context.rowsRead || 0) + 1;
+        if ((context?.rowsRead ?? rows.length + 1) > this.limits.rows)
+          throw new Error("MCP_MAX_ROWS exceeded. Use a smaller LIMIT.");
+        bytes += Buffer.byteLength(JSON.stringify(row));
+        if (maxBytes && bytes > maxBytes)
+          throw new Error("MCP_MAX_RESULT_BYTES exceeded. Select fewer columns or rows.");
+        rows.push(row);
+      }
+      return rows;
+    } catch (error) {
+      connection.destroy();
+      throw error;
+    }
+  }
+
   private async queryWithTimeout(
     connection: mysql.PoolConnection,
     sql: string,
@@ -160,13 +227,17 @@ class DatabaseConnection {
   ): Promise<{ results: any; timedOut: boolean }> {
     let timedOut = false;
     let killing: Promise<void> | undefined;
+    const pool = this.pool;
     const timer = setTimeout(() => {
       timedOut = true;
-      killing = this.killQuery(connection.threadId);
+      if (pool === this.pool) killing = this.killQuery(connection.threadId).finally(() => connection.destroy());
     }, timeoutMs);
 
     try {
-      const [results] = await connection.query(sql, params);
+      const results = safetyConfig().production
+        ? await this.boundedRead(connection, sql, params)
+        : (await connection.query(sql, params))[0];
+      if (timedOut) throw new QueryTimeoutError(timeoutMs);
       return { results, timedOut };
     } catch (error) {
       if (timedOut) throw new QueryTimeoutError(timeoutMs);
@@ -186,12 +257,12 @@ class DatabaseConnection {
     let killer: mysql.Connection | undefined;
     try {
       killer = await mysql.createConnection({
-        host: dbConfig.host,
-        port: dbConfig.port,
+        ...this.endpoint,
+        connectTimeout: 3000,
         user: dbConfig.user,
         password: dbConfig.password,
       });
-      await killer.query(`KILL QUERY ${Number(threadId)}`);
+      await killer.query({ sql: `KILL QUERY ${Number(threadId)}`, timeout: 3000 });
     } catch (error: any) {
       console.error(`Failed to cancel timed-out query on thread ${threadId}: ${error.message}`);
     } finally {
@@ -205,7 +276,11 @@ class DatabaseConnection {
    * Grants of the connected MySQL account (SHOW GRANTS FOR CURRENT_USER()).
    */
   public async getCurrentUserGrants(): Promise<string[]> {
-    const [rows] = await this.pool.query("SHOW GRANTS FOR CURRENT_USER()");
+    return this.grants(await this.readyPool());
+  }
+
+  private async grants(pool: mysql.Pool): Promise<string[]> {
+    const [rows] = await pool.query("SHOW GRANTS FOR CURRENT_USER()");
     return (rows as Record<string, unknown>[]).map((row) => String(Object.values(row)[0]));
   }
 
@@ -239,23 +314,21 @@ class DatabaseConnection {
     const startTime = Date.now();
     try {
       const connection = await this.getConnection();
-      connection.release();
-      const endTime = Date.now();
-      return { connected: true, latency: endTime - startTime };
+      try { await connection.ping(); } finally { connection.release(); }
+      return this.lastProbe = { connected: true, latency: Date.now() - startTime };
     } catch (error: any) {
-      // Return detailed error information for diagnostics
-      return {
-        connected: false,
-        latency: -1,
-        error: error?.message || "Unknown connection error",
-        errorCode: error?.code || error?.errno || "UNKNOWN",
-      };
+      const errorCode = this.tunnel?.errorCode || error.code || "MYSQL_CONNECTION_FAILED";
+      this.lastProbe = { connected: false, latency: -1, errorCode };
+      return { ...this.lastProbe, error: errorCode };
     }
   }
 
   public async closePool(): Promise<void> {
     try {
-      await this.pool.end();
+      clearInterval(this.cleanupTimer);
+      clearInterval(this.transactionMonitorInterval);
+      if (this.tunnel) this.tunnel.close();
+      else await this.pool.end();
     } catch (error) {
       throw new Error(`Failed to close connection pool: ${error}`);
     }
@@ -522,7 +595,7 @@ class DatabaseConnection {
         console.error("Failed to rollback after commit error:", rollbackError);
       }
       this.activeTransactions.delete(transactionId);
-      throw new Error(`Failed to commit transaction: ${error}`);
+      throw new Error(`Failed to commit transaction (outcome unknown, verify before retrying): ${error}`);
     }
   }
 

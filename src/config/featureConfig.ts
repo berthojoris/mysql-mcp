@@ -1,3 +1,4 @@
+import { safetyConfig } from "./safetyConfig";
 import dotenv from "dotenv";
 
 // Load environment variables
@@ -479,6 +480,14 @@ export class FeatureConfig {
       legacySet = new Set(Object.values(ToolCategory));
     }
 
+    if (safetyConfig().production) {
+      for (const category of legacySet) {
+        if (![ToolCategory.LIST, ToolCategory.READ, ToolCategory.UTILITY].includes(category))
+          legacySet.delete(category);
+      }
+      this.originalPermissionsString = Array.from(legacySet).join(",") || "none";
+    }
+
     // Parse Layer 2: Categories (documentation categories)
     let docSet = new Set<DocCategory>();
     if (categoriesStr.trim()) {
@@ -529,6 +538,12 @@ export class FeatureConfig {
   isToolEnabled(toolName: string): boolean {
     const docCategory = toolDocCategoryMap[toolName];
     const legacyCategory = toolCategoryMap[toolName];
+
+    if (safetyConfig().production && legacyCategory !== ToolCategory.LIST &&
+        legacyCategory !== ToolCategory.READ &&
+        !["describeConnection", "testConnection", "listAllTools", "list_all_tools"].includes(toolName)) {
+      return false;
+    }
 
     // If tool is not in either map, default to disabled
     if (!docCategory && !legacyCategory) {

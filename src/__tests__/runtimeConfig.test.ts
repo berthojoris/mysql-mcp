@@ -1,3 +1,4 @@
+import { sshConfig } from "../config/sshConfig";
 import { loadRuntimeConfig } from "../config/runtimeConfig";
 
 const TOKEN = "a".repeat(64);
@@ -104,4 +105,37 @@ describe("loadRuntimeConfig", () => {
     expect(config.http.oauth?.requiredScopes).toEqual(["mysql:read"]);
     expect(config.http.allowedHosts).toContain("mcp.example.com");
   });
+});
+
+describe("production policy", () => {
+  it("cannot be relaxed by disabling limits or read-only verification", () => {
+    const config = loadRuntimeConfig({
+      MCP_SAFETY_MODE: "production", MCP_REQUIRE_READONLY_DB_USER: "false",
+      MCP_QUERY_TIMEOUT_MS: "0", MCP_RATE_LIMIT_PER_MINUTE: "500", MCP_MAX_RESULT_BYTES: "0",
+    });
+    expect(config).toMatchObject({
+      requireReadOnlyDbUser: true, queryTimeoutMs: 10000, rateLimitPerMinute: 60, maxResultBytes: 1048576,
+    });
+  });
+
+  it("preserves tighter limits", () => {
+    expect(loadRuntimeConfig({ MCP_SAFETY_MODE: "production", MCP_QUERY_TIMEOUT_MS: "250" }).queryTimeoutMs).toBe(250);
+  });
+
+  it("rejects misspelled modes", () => {
+    expect(() => loadRuntimeConfig({ MCP_SAFETY_MODE: "prod" })).toThrow("MCP_SAFETY_MODE");
+    expect(() => loadRuntimeConfig({ MCP_DATA_MODE: "fresh" })).toThrow("MCP_DATA_MODE");
+  });
+});
+
+it("requires a host pin and supports an agent without a key file", () => {
+  const previous = process.env;
+  try {
+    process.env = { SSH_ENABLED: "true", SSH_HOST: "localhost", SSH_USER: "reader", SSH_AGENT: "/agent" };
+    expect(() => sshConfig()).toThrow("SSH_HOST_KEY_SHA256");
+    process.env.SSH_HOST_KEY_SHA256 = "SHA256:" + "A".repeat(43);
+    expect(sshConfig()).toMatchObject({ localPort: 0, options: { agent: "/agent", port: 22 } });
+    process.env.SSH_LOCAL_PORT = "70000";
+    expect(() => sshConfig()).toThrow("SSH_LOCAL_PORT");
+  } finally { process.env = previous; }
 });

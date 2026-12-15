@@ -39,6 +39,7 @@ export class UtilityTools {
     try {
       // Return connection info without sensitive data
       const connectionInfo = {
+        ...this.db.diagnostics(),
         host: dbConfig.host,
         port: dbConfig.port,
         user: dbConfig.user,
@@ -138,16 +139,11 @@ export class UtilityTools {
           diagnosticMessage += "3. Review MySQL server logs for details\n";
         }
 
-        diagnosticMessage += "\n📋 Current Configuration:\n";
-        diagnosticMessage += `   Host: ${(this.db as any).pool.pool.config.connectionConfig.host}\n`;
-        diagnosticMessage += `   Port: ${(this.db as any).pool.pool.config.connectionConfig.port}\n`;
-        diagnosticMessage += `   User: ${(this.db as any).pool.pool.config.connectionConfig.user}\n`;
-        diagnosticMessage += `   Database: ${(this.db as any).pool.pool.config.connectionConfig.database}\n`;
-
         return {
           status: "error",
           error: diagnosticMessage,
           data: {
+            ...this.db.diagnostics(),
             connected: false,
             latency: -1,
             errorCode: errorCode,
@@ -159,6 +155,7 @@ export class UtilityTools {
       return {
         status: "success",
         data: {
+          ...this.db.diagnostics(),
           connected: result.connected,
           latency: result.latency,
           message: `✅ Successfully connected to database in ${result.latency}ms`,

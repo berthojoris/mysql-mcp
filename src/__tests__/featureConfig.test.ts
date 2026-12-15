@@ -66,3 +66,16 @@ describe("FeatureConfig defaults", () => {
     expect(config.isToolEnabled("listTables")).toBe(false);
   });
 });
+
+it("restricts broad permissions and utility tools in production", () => {
+  const previous = process.env;
+  try {
+    process.env = { ...previous, MCP_SAFETY_MODE: "production", MCP_PERMISSIONS: "list,read,utility,create,delete,execute,ddl" };
+    const config = new FeatureConfig();
+    expect(config.isToolEnabled("runSelectQuery")).toBe(true);
+    expect(config.isToolEnabled("testConnection")).toBe(true);
+    for (const name of ["deleteRecord", "createRecord", "executeWriteQuery", "exportTableToCSV", "cursorExecuteRequest"]) {
+      expect(config.isToolEnabled(name)).toBe(false);
+    }
+  } finally { process.env = previous; }
+});

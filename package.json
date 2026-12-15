@@ -1,6 +1,6 @@
 {
   "name": "@berthojoris/mcp-mysql-server",
-  "version": "1.48.0",
+  "version": "1.49.0",
   "description": "Model Context Protocol server for MySQL database integration with dynamic per-project permissions",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -70,11 +70,13 @@
     "ajv": "^8.12.0",
     "ajv-formats": "^3.0.1",
     "dotenv": "^16.3.1",
-    "mysql2": "^3.6.1"
+    "mysql2": "^3.6.1",
+    "ssh2": "^1.17.0"
   },
   "devDependencies": {
     "@types/jest": "^29.5.4",
     "@types/node": "^20.6.0",
+    "@types/ssh2": "^1.15.6",
     "@typescript-eslint/eslint-plugin": "^8.50.1",
     "@typescript-eslint/parser": "^8.50.1",
     "eslint": "^9.39.2",

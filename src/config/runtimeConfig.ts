@@ -1,3 +1,4 @@
+import { safetyConfig } from "./safetyConfig";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -102,7 +103,7 @@ export const loadRuntimeConfig = (env: NodeJS.ProcessEnv = process.env): Runtime
   const auditLog = (env.MCP_AUDIT_LOG || (isHttp ? "stderr" : "off")).trim();
   const auditLogKeyword = auditLog.toLowerCase();
 
-  return {
+  const config: RuntimeConfig = {
     transport,
     http,
     queryTimeoutMs: parseNonNegativeInt("MCP_QUERY_TIMEOUT_MS", env.MCP_QUERY_TIMEOUT_MS, isHttp ? 30000 : 0),
@@ -119,6 +120,13 @@ export const loadRuntimeConfig = (env: NodeJS.ProcessEnv = process.env): Runtime
       false,
     ),
   };
+  if (safetyConfig(env).production) {
+    config.requireReadOnlyDbUser = true;
+    config.queryTimeoutMs = Math.min(config.queryTimeoutMs || 10000, 10000);
+    config.rateLimitPerMinute = Math.min(config.rateLimitPerMinute || 60, 60);
+    config.maxResultBytes = Math.min(config.maxResultBytes || 1048576, 1048576);
+  }
+  return config;
 };
 
 const parseHttpConfig = (env: NodeJS.ProcessEnv): HttpConfig => {

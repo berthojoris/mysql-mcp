@@ -100,3 +100,16 @@ describe("query cache", () => {
     expect(poolQuery).toHaveBeenCalledTimes(3);
   });
 });
+
+it("prevents cache re-enabling in live mode", () => {
+  const previous = process.env;
+  try {
+    process.env = { ...previous, MCP_DATA_MODE: "live", CACHE_ENABLED: "true" };
+    jest.isolateModules(() => {
+      const cache = require("../cache/queryCache").QueryCache.getInstance();
+      expect(cache.getConfig().enabled).toBe(false);
+      expect(() => cache.enable()).toThrow("live");
+      expect(() => cache.setConfig({ enabled: true })).toThrow("live");
+    });
+  } finally { process.env = previous; }
+});

@@ -1,8 +1,16 @@
 # MySQL MCP Server - Documentation
 
-**Last Updated:** 2026-12-02 09:58:09
-**Version:** 1.48.0
+**Last Updated:** 2026-12-15 11:25:22
+**Version:** 1.49.0
 **Total Tools:** 88
+
+## Native SSH and production access (1.49.0)
+
+Supply DB_PASSWORD through a secret manager when the URL omits a password. Set SSH_ENABLED=true, SSH_HOST, SSH_USER and SSH_HOST_KEY_SHA256 (OpenSSH SHA256 fingerprint confirmed independently via server console). Set SSH_PRIVATE_KEY_PATH (RSA or Ed25519, optional SSH_PRIVATE_KEY_PASSPHRASE from a secret store) or SSH_AGENT (agent endpoint, defaults to SSH_AUTH_SOCK). Never forward the agent. The database URL identifies the target from the SSH server. Use 127.0.0.1:3306 for co-located MySQL. Allow SSH from trusted clients and Forge management IPs. Keep MySQL and the local listener off the public internet.
+
+Defaults: SSH_PORT=22, SSH_LOCAL_PORT=0 (dynamic loopback), SSH_CONNECT_TIMEOUT_MS=15000, SSH_KEEPALIVE_INTERVAL_MS=15000, SSH_KEEPALIVE_COUNT_MAX=3, SSH_AUTO_RECONNECT=true, SSH_RECONNECT_MAX_ATTEMPTS=5. Recovery replaces the pool and invalidates transactions. No SQL replay. Verify uncertain writes and commits independently. test_connection probes MySQL, describe_connection reports transport state.
+
+MCP_DATA_MODE=live disables query caching. MCP_SAFETY_MODE=production forces live reads, verified read-only grants, restricted tools, MCP_CONNECTION_LIMIT=3 (normal 10), MCP_MAX_ROWS=500, MCP_QUERY_TIMEOUT_MS=10000, MCP_MAX_RESULT_BYTES=1048576 and MCP_RATE_LIMIT_PER_MINUTE=60. Use a dedicated SELECT-only account limited to intended schemas. Limits may be tightened. Cancellation uses a separate short-lived connection.
 
 Comprehensive documentation for the MySQL MCP Server. For quick start, see [README.md](README.md).
 

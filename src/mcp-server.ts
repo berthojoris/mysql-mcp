@@ -1112,7 +1112,7 @@ const TOOLS: Tool[] = withToolAnnotations([
   },
   {
     name: "describe_connection",
-    description: "Returns current database connection details: host, database name, user, port, and connection status. Use to verify which database you're connected to.",
+    description: "Reports SSH verification, reconnects, data mode and database details: host, database name, user, port, and connection status. Use to verify which database you're connected to.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -1148,7 +1148,7 @@ const TOOLS: Tool[] = withToolAnnotations([
   {
     name: "test_connection",
     description:
-      "Tests database connectivity and measures latency. Returns connection status and response time. Use to troubleshoot connection issues or check database availability.",
+      "Probes MySQL with a ping and reports SSH status, latency and failure codes. Returns connection status and response time. Use to troubleshoot connection issues or check database availability.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -2633,6 +2633,10 @@ const executeToolCall = async (name: string, args: any): Promise<ToolCallOutcome
 
     // Handle the result based on status
     if (result.status === "error") {
+      if (name === "test_connection" && "data" in result && result.data) {
+        const details = serializeResult(result.data, getRuntimeConfig().maxResultBytes);
+        if ("text" in details) return { status: "error", result: textResult(details.text, true) };
+      }
       let errorText = `Error: ${"error" in result ? result.error : "Unknown error"}`;
 
       return { status: "error", error: errorText, result: textResult(errorText, true) };
@@ -2834,6 +2838,7 @@ const startHttpTransport = async (runtimeConfig: RuntimeConfig): Promise<void> =
     running
       .close()
       .catch(() => undefined)
+      .finally(() => DatabaseConnection.getInstance().closePool())
       .finally(() => {
         auditLogger.close();
         process.exit(0);
@@ -2859,10 +2864,9 @@ async function main() {
 
   const server = createMcpServer();
   const transport = new StdioServerTransport();
-  await server.connect(transport);
 
-  // Initialize the MySQL MCP instance AFTER transport is connected
-  // This ensures the database connection pool is created when the server is ready
+
+  // Verify required grants before accepting any requests.
   mysqlMCP = new MySQLMCP(permissions, categories);
 
   // Log the effective filtering configuration to stderr
@@ -2872,6 +2876,16 @@ async function main() {
     await checkDatabaseUserGrants(runtimeConfig);
   }
 
+  const shutdown = () => {
+    void DatabaseConnection.getInstance().closePool().finally(() => {
+      auditLogger.close();
+      process.exit(0);
+    });
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+  process.stdin.once("end", shutdown);
+  await server.connect(transport);
   // Log to stderr (not stdout, which is used for MCP protocol)
   console.error("MySQL MCP Server running on stdio");
 }

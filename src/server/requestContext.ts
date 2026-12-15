@@ -9,6 +9,7 @@ export interface RequestContext {
   sessionId?: string;
   clientId?: string;
   clientIp?: string;
+  rowsRead?: number;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();

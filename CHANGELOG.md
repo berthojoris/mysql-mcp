@@ -5,6 +5,12 @@ All notable changes to the MySQL MCP Server will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.49.0] - 2026-12-15
+
+- Added native ssh2 tunnels with pinned host keys, key files or agents, dynamic loopback ports and automatic pool recovery without SQL replay.
+- Routed cancellation through SSH and extended test_connection and describe_connection diagnostics.
+- Added production limits, mandatory read-only grants, live cache bypass and DB_PASSWORD fallback for passwordless URLs.
+
 ## [1.48.0] - 2026-12-02
 
 ### Added
